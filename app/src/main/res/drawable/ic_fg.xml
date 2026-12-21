@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The camera plateau: two lenses on the left, a grid of apps beside them. -->
+    <path android:fillColor="#33FFFFFF" android:pathData="M34,36h40a10,10 0,0 1,10 10v16a10,10 0,0 1,-10 10h-40a10,10 0,0 1,-10 -10v-16a10,10 0,0 1,10 -10z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M35,40a6.4,6.4 0,1 0,0.01 0z M35,43.6a2.8,2.8 0,1 1,-0.01 0z" android:fillType="evenOdd" />
+    <path android:fillColor="#FFFFFF" android:pathData="M35,55.4a6.4,6.4 0,1 0,0.01 0z M35,59a2.8,2.8 0,1 1,-0.01 0z" android:fillType="evenOdd" />
+    <path android:fillColor="#FFFFFF" android:pathData="M50,43h8a2.6,2.6 0,0 1,2.6 2.6v5a2.6,2.6 0,0 1,-2.6 2.6h-8a2.6,2.6 0,0 1,-2.6 -2.6v-5a2.6,2.6 0,0 1,2.6 -2.6z M67,43h8a2.6,2.6 0,0 1,2.6 2.6v5a2.6,2.6 0,0 1,-2.6 2.6h-8a2.6,2.6 0,0 1,-2.6 -2.6v-5a2.6,2.6 0,0 1,2.6 -2.6z M50,56h8a2.6,2.6 0,0 1,2.6 2.6v5a2.6,2.6 0,0 1,-2.6 2.6h-8a2.6,2.6 0,0 1,-2.6 -2.6v-5a2.6,2.6 0,0 1,2.6 -2.6z M67,56h8a2.6,2.6 0,0 1,2.6 2.6v5a2.6,2.6 0,0 1,-2.6 2.6h-8a2.6,2.6 0,0 1,-2.6 -2.6v-5a2.6,2.6 0,0 1,2.6 -2.6z" />
+</vector>

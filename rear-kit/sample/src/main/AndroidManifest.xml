@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 3. Lets the kit reach Rear Deck, to stop double taps turning the rear screen off. -->
+    <queries>
+        <provider android:authorities="app.reardeck.contract" />
+    </queries>
+
+    <application android:label="Rear sample" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <!-- 1. HyperOS: allow this app on the rear display. -->
+        <meta-data android:name="miui.rear.policy" android:value="1" />
+
+        <!-- 2. Rear kit: background behind the cameras, content clear of them. -->
+        <provider
+            android:name="app.reardeck.kit.RearFitProvider"
+            android:authorities="app.reardeck.sample.rearfit"
+            android:exported="false" />
+
+        <activity android:name=".SampleActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
