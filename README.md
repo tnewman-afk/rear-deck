@@ -88,6 +88,8 @@ HyperOS refuses to show most apps on the rear display and refuses overlay window
 
 - `server/` runs as the shell user through Shizuku. It watches the rear touch panel for edge swipes,
   owns a private virtual display (the "stage") that ordinary apps run on, and moves apps between screens.
+  ChatGPT gets a second one at the front screen's density, because it draws the replies in all of its
+  windows at one size and would otherwise shrink the text on the front.
 - `ui/RearActivity` is a see-through window above Xiaomi's rear home. It draws the drawer, the pop-ups
   and the stage's pixels, and passes touches to the app on the stage.
 - `core/RearController` holds all of the behaviour. `core/NotificationHub` mirrors the notification shade

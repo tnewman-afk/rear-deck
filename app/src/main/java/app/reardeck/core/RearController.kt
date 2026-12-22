@@ -82,6 +82,9 @@ class RearController(private val context: Context) : SensorEventListener {
     /** False until the app has drawn, which is when its launch screen gives way. */
     var stageReady by mutableStateOf(false)
         private set
+    /** ChatGPT has a stage of its own; so does whatever is opened from inside it. See [StageHost]. */
+    var onChatStage by mutableStateOf(false)
+        private set
     val stageIn = Animatable(0f)
     /** Colours down the app's left edge, top to bottom, which carry on behind the cameras. */
     var stageEdge by mutableStateOf<List<Color>>(emptyList())
@@ -113,6 +116,9 @@ class RearController(private val context: Context) : SensorEventListener {
         private set
     var assistantOpen by mutableStateOf(false)
         private set
+    /** The front screen's density, which follows the "Display size" setting. */
+    var frontDpi by mutableIntStateOf(DisplayMetrics.DENSITY_XXHIGH)
+        private set
 
     /** From a pop-up's arrival until its light has faded. */
     private var popupShowing by mutableStateOf(false)
@@ -132,7 +138,7 @@ class RearController(private val context: Context) : SensorEventListener {
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
         override fun onDisplayRemoved(id: Int) = Unit
-        override fun onDisplayChanged(id: Int) { if (id == REAR) readDisplay() }
+        override fun onDisplayChanged(id: Int) { if (id == REAR) readDisplay() else if (id == Display.DEFAULT_DISPLAY) readFront() }
     }
 
     private val screen = object : BroadcastReceiver() {
@@ -149,6 +155,7 @@ class RearController(private val context: Context) : SensorEventListener {
             gestures = EdgeGestures(this, maxOf(m.widthPixels, m.heightPixels), minOf(m.widthPixels, m.heightPixels))
         }
         readDisplay()
+        readFront()
         displays.registerDisplayListener(displayListener, null)
         context.registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
@@ -290,6 +297,7 @@ class RearController(private val context: Context) : SensorEventListener {
         stage = null
         stageShown = false
         stageReady = false
+        onChatStage = false
         surfaceReady = false
         pending = null
         panel = false
@@ -312,6 +320,13 @@ class RearController(private val context: Context) : SensorEventListener {
             panel = false
             scope.launch { drawer.snapTo(0f) }
         }
+    }
+
+    /** Asked of the display itself: this app's own resources follow whichever screen it drew on last. */
+    private fun readFront() {
+        val m = DisplayMetrics()
+        @Suppress("DEPRECATION") displays.getDisplay(Display.DEFAULT_DISPLAY)?.getRealMetrics(m)
+        if (m.densityDpi > 0) frontDpi = m.densityDpi
     }
 
     /** Debug builds can act as if the phone were locked, to test this without locking it. */
@@ -423,26 +438,37 @@ class RearController(private val context: Context) : SensorEventListener {
         rearIsHome = s.getBoolean("rearIsHome", true)
         if (assistant) assistantOpen = s.getBoolean("assistant")
         if (!rearIsHome) assistantOpen = false
-        followStage(s.getString("stagePackage"))
+        val apps = s.getString("stagePackage")
+        val chat = s.getString("chatStagePackage")
+        if (onChatStage) followStage(chat, apps) else followStage(apps, chat)
     }
 
-    private fun followStage(top: String?) {
+    /** [top] is in front on the stage in use, and [waiting] is on the other one. */
+    private fun followStage(top: String?, waiting: String?) {
         val current = stage
         if (current == null) {
             // Several apps can be open here at once. When the top one leaves, offer the next.
-            if (top != null && !stageShown) stage = StageApp(Deck.catalog.byPackage(top)?.component ?: top, top, Deck.catalog.label(top))
+            if (!stageShown) if (top != null) follow(top, onChatStage) else if (waiting != null) follow(waiting, !onChatStage)
             return
         }
         if (top == null) {
             // Gone while waiting, for instance because it was opened on the front instead.
-            if (!stageShown) { stage = null; return }
+            if (!stageShown) { stage = null; if (waiting != null) follow(waiting, !onChatStage); return }
             // The app finished itself. Two readings, because a launch passes through empty too.
-            if (stageShown && stageReady && pending == null && ++emptyChecks >= 2) { emptyChecks = 0; dropStage() }
+            if (stageShown && stageReady && pending == null && ++emptyChecks >= 2) {
+                emptyChecks = 0
+                if (waiting == null || waiting == current.pkg) dropStage() else { stageReady = false; follow(waiting, !onChatStage) }
+            }
             else if (stageShown && stageReady) scope.launch { delay(350); refresh(false) }
             return
         }
         emptyChecks = 0
-        if (top != current.pkg) stage = StageApp(Deck.catalog.byPackage(top)?.component ?: top, top, Deck.catalog.label(top))
+        if (top != current.pkg) follow(top, onChatStage)
+    }
+
+    private fun follow(pkg: String, chatStage: Boolean) {
+        stage = StageApp(Deck.catalog.byPackage(pkg)?.component ?: pkg, pkg, Deck.catalog.label(pkg))
+        onChatStage = chatStage || pkg == ChatDeck.PACKAGE
     }
 
     // ---- drawer ---------------------------------------------------------------------------------
@@ -532,7 +558,9 @@ class RearController(private val context: Context) : SensorEventListener {
 
     private fun openOnStage(app: StageApp, fallback: String?, launch: (IRearServer) -> Int) {
         touched()
+        val sameStage = onChatStage == (app.pkg == ChatDeck.PACKAGE)
         stage = app
+        onChatStage = app.pkg == ChatDeck.PACKAGE
         stageReady = false
         stageEdge = emptyList()
         launchedAt = 0L
@@ -540,7 +568,7 @@ class RearController(private val context: Context) : SensorEventListener {
         pending = launch
         pendingFallback = fallback
         panel = false
-        val already = stageShown && surfaceReady
+        val already = stageShown && surfaceReady && sameStage
         stageShown = true
         link.holdAwake(rear = true, stage = true)
         scope.launch { stageIn.animateTo(1f, SETTLE) }
@@ -572,9 +600,9 @@ class RearController(private val context: Context) : SensorEventListener {
 
     // ---- stage ----------------------------------------------------------------------------------
 
-    fun onStageSurface(surface: Surface, width: Int, height: Int, dpi: Int) {
+    fun onStageSurface(surface: Surface, width: Int, height: Int, dpi: Int, chat: Boolean) {
         scope.launch {
-            val id = link.call { it.openStage(surface, width, height, dpi, prefs.keepWhenLocked || Deck.pin.isSet) } ?: -1
+            val id = link.call { it.openStage(surface, width, height, dpi, prefs.keepWhenLocked || Deck.pin.isSet, chat) } ?: -1
             if (id < 0) { say("Couldn't start the rear app window"); return@launch dropStage() }
             surfaceReady = true
             link.holdAwake(rear = true, stage = true)

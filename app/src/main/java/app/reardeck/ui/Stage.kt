@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,6 +72,16 @@ fun StageHost(c: RearController) {
     val bufferWidth = if (tall) 560 else (Panel.SAFE_WIDTH * u).roundToInt()
     val bufferHeight = if (tall) 726 else (Panel.HEIGHT * u).roundToInt()
     val dpi = if (tall) Deck.prefs.stageDpi * 5 / 6 else Deck.prefs.stageDpi
+    // ChatGPT draws the replies in all of its windows at the density of whichever was set up last, so a
+    // smaller one here shrinks the text on the front. Its stage has the front's density and as many
+    // more pixels to match: the same layout, and the view shrinks the picture back to size.
+    // The odd one makes ChatGPT rebuild its window whenever it changes screens. With no difference at
+    // all it keeps the old screen's keyboard, and nothing can be typed on the new one.
+    val sharper = if (c.onChatStage) c.frontDpi + 1 else null
+    fun StageView.show(width: Int, height: Int, density: Int) {
+        val by = (sharper ?: density) / density.toFloat()
+        configure((width * by).roundToInt(), (height * by).roundToInt(), sharper ?: density)
+    }
 
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = c.stageIn.value.coerceIn(0f, 1f)) }) {
         // The app's own background, carried on behind the cameras and into any space beside it.
@@ -90,8 +101,11 @@ fun StageHost(c: RearController) {
                 shape = if (p < 0.99f || !c.stageReady) Smooth(48.dp) else RectangleShape
             }.background(if (edge.size > 1) Color.Transparent else Color.Black),
         ) {
-            if (chat) ChatScreen(c) { modifier, w, h, density -> AndroidView({ StageView(it, c) }, modifier) { it.configure(w, h, density) } }
-            else AndroidView({ StageView(it, c) }, Modifier.fillMaxSize()) { it.configure(bufferWidth, bufferHeight, dpi) }
+            // Each stage gets a surface of its own, so neither can draw into the other's.
+            key(c.onChatStage) {
+                if (chat) ChatScreen(c) { modifier, w, h, density -> AndroidView({ StageView(it, c) }, modifier) { it.show(w, h, density) } }
+                else AndroidView({ StageView(it, c) }, Modifier.fillMaxSize()) { it.show(bufferWidth, bufferHeight, dpi) }
+            }
             androidx.compose.animation.AnimatedVisibility(!c.stageReady, enter = fadeIn(tween(0)), exit = fadeOut(tween(260))) { LaunchScreen(app) }
             if (c.gate(app.pkg) != RearController.Gate.Open) LockedScreen(app)
         }
@@ -175,6 +189,7 @@ private class StageView(context: Context, private val c: RearController) : Textu
     private var bh = 0
     private var dpi = 0
     private val toStage = Matrix()
+    private val chat = c.onChatStage
 
     // Not opaque: where the app draws nothing, the black behind this shows instead of the wallpaper.
     init { surfaceTextureListener = this; isOpaque = false }
@@ -183,12 +198,12 @@ private class StageView(context: Context, private val c: RearController) : Textu
         if (width == bw && height == bh && density == dpi) return
         bw = width; bh = height; dpi = density
         surfaceTexture?.setDefaultBufferSize(bw, bh)
-        surface?.let { c.onStageSurface(it, bw, bh, dpi) }
+        surface?.let { c.onStageSurface(it, bw, bh, dpi, chat) }
     }
 
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
         st.setDefaultBufferSize(bw, bh)
-        surface = Surface(st).also { c.onStageSurface(it, bw, bh, dpi) }
+        surface = Surface(st).also { c.onStageSurface(it, bw, bh, dpi, chat) }
     }
 
     // TextureView resets the buffer to its own size; the stage's size is what counts.

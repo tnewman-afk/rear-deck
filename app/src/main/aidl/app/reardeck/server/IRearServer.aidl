@@ -20,8 +20,11 @@ interface IRearServer {
     /** Returns the given window settings (key "params") with HyperOS's double-tap-to-sleep opted out. */
     Bundle keepDoubleTaps(in Bundle window) = 5;
 
-    /** The stage is a private display that rear apps run on; its pixels go to [surface]. */
-    int openStage(in Surface surface, int width, int height, int dpi, boolean keepWhenLocked) = 10;
+    /**
+     * The stage is a private display that rear apps run on; its pixels go to [surface]. [chat] asks for
+     * the one that is only for ChatGPT. Whichever is not showing keeps its apps, and its size.
+     */
+    int openStage(in Surface surface, int width, int height, int dpi, boolean keepWhenLocked, boolean chat) = 10;
     void setStageSurface(in Surface surface) = 11;
     void resizeStage(int width, int height, int dpi) = 12;
     void closeStage() = 13;

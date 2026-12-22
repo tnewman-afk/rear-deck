@@ -92,7 +92,11 @@ class ChatDeck(private val c: RearController) {
     fun pickModel(name: String) { choosing = false; switching = true; act("model", name) }
     fun pickEffort(step: Int) { effort = step; switching = true; act("effort", "$step") }
 
-    fun showApp(on: Boolean) { fullApp = on; c.tick(); keyboard() }
+    /**
+     * The text box starts out unfocused either way: going in, so that tapping it brings up a keyboard,
+     * and coming back, so that no keyboard is left over the conversation.
+     */
+    fun showApp(on: Boolean) { fullApp = on; c.tick(); keyboard(); call { it.chatAct("leaveText", null) } }
 
     /** True if it was used up here rather than by ChatGPT. */
     fun onBack(): Boolean = when {

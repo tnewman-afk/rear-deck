@@ -84,8 +84,17 @@ public final class RearServer extends IRearServer.Stub {
     private final Handler handler;
     private final Map<String, Object> locks = new HashMap<>();
 
+    /** The stage that is showing, or was last. */
     private volatile VirtualDisplay stage;
     private boolean stageKeepsWhenLocked;
+    /**
+     * ChatGPT draws the replies in all of its windows, the front one included, at the density of
+     * whichever was set up last. So it has a stage to itself that always matches the front, and other
+     * apps never resize it. This is the stage that is not showing, if it exists yet.
+     */
+    private volatile VirtualDisplay otherStage;
+    private boolean otherKeepsWhenLocked;
+    private volatile boolean stageIsChat;
     private IRearListener listener;
     private IBinder listenerOwner;
     private final IBinder.DeathRecipient ownerDied = this::onOwnerDied;
@@ -174,6 +183,13 @@ public final class RearServer extends IRearServer.Stub {
         return null;
     }
 
+    private static String topOn(VirtualDisplay display, List<Task> all) {
+        if (display == null) return null;
+        int id = display.getDisplay().getDisplayId();
+        for (Task t : all) if (t.display == id && t.top != null) return t.pkg();
+        return null;
+    }
+
     private boolean move(int task, int display) {
         try {
             tasksApi.getMethod("moveRootTaskToDisplay", int.class, int.class).invoke(tasks, task, display);
@@ -254,17 +270,19 @@ public final class RearServer extends IRearServer.Stub {
             Bundle b = new Bundle();
             List<Task> all = tasks();
             VirtualDisplay s = stage;
-            int stageId = s == null ? -1 : s.getDisplay().getDisplayId();
-            Task rear = null, onStage = null;
+            VirtualDisplay o = otherStage;
+            boolean chat = stageIsChat;
+            Task rear = null;
             for (Task t : all) {
                 if (t.top == null) continue;
                 // Our own window is see-through; what matters is what it is covering.
                 if (rear == null && t.display == REAR && !SELF.equals(t.pkg())) rear = t;
-                if (onStage == null && stageId >= 0 && t.display == stageId) onStage = t;
             }
+            String showing = topOn(s, all), waiting = topOn(o, all);
             b.putString("rearPackage", rear == null ? null : rear.pkg());
             b.putBoolean("rearIsHome", rear == null || REAR_HOME.equals(rear.pkg()));
-            b.putString("stagePackage", onStage == null ? null : onStage.pkg());
+            b.putString("stagePackage", chat ? waiting : showing);
+            b.putString("chatStagePackage", chat ? showing : waiting);
             b.putBoolean("locked", locked());
             b.putBoolean("rearAwake", interactive(REAR));
             b.putBoolean("frontAwake", interactive(FRONT));
@@ -350,9 +368,11 @@ public final class RearServer extends IRearServer.Stub {
 
     // ---- the stage ------------------------------------------------------------------------------
 
-    @Override public synchronized int openStage(Surface surface, int width, int height, int dpi, boolean keepWhenLocked) {
+    @Override public synchronized int openStage(Surface surface, int width, int height, int dpi, boolean keepWhenLocked, boolean chat) {
         long id = Binder.clearCallingIdentity();
         try {
+            boolean swap = chat != stageIsChat;
+            if (swap) swapStages();
             VirtualDisplay old = null;
             if (stage != null && stageKeepsWhenLocked != keepWhenLocked) {
                 // Whether a display respects the lock screen is fixed when it is made. Make another
@@ -363,13 +383,15 @@ public final class RearServer extends IRearServer.Stub {
             if (stage != null) {
                 stage.resize(width, height, dpi);
                 stage.setSurface(surface);
+                if (swap) key(KeyEvent.KEYCODE_WAKEUP, stageId()); // It may have slept while the other one was showing.
+                if (chat) fetchChat();
                 return stageId();
             }
             java.lang.reflect.Constructor<DisplayManager> make = DisplayManager.class.getDeclaredConstructor(Context.class);
             make.setAccessible(true);
             int flags = FLAG_PUBLIC | FLAG_PRESENTATION | FLAG_OWN_CONTENT_ONLY | FLAG_SUPPORTS_TOUCH
                     | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | (keepWhenLocked ? FLAG_ALWAYS_UNLOCKED : 0);
-            stage = make.newInstance(shell).createVirtualDisplay("Rear Deck", width, height, dpi, surface, flags);
+            stage = make.newInstance(shell).createVirtualDisplay(chat ? "Rear Deck ChatGPT" : "Rear Deck", width, height, dpi, surface, flags);
             stageKeepsWhenLocked = keepWhenLocked;
             configureStage();
             if (old != null) {
@@ -379,6 +401,7 @@ public final class RearServer extends IRearServer.Stub {
                 }
                 old.release();
             }
+            if (chat) fetchChat();
             return stageId();
         } catch (Exception e) {
             Log.e(TAG, "cannot open the stage", cause(e));
@@ -387,6 +410,27 @@ public final class RearServer extends IRearServer.Stub {
     }
 
     private int stageId() { return stage.getDisplay().getDisplayId(); }
+
+    private void swapStages() {
+        VirtualDisplay leaving = stage;
+        boolean keeps = stageKeepsWhenLocked;
+        if (leaving != null) leaving.setSurface(null);
+        synchronized (locks) { release("stage"); } // It was for the display that is leaving.
+        stage = otherStage;
+        stageKeepsWhenLocked = otherKeepsWhenLocked;
+        otherStage = leaving;
+        otherKeepsWhenLocked = keeps;
+        stageIsChat = !stageIsChat;
+    }
+
+    /** Another app can open ChatGPT, by sharing to it for instance, and then it starts on theirs. */
+    private void fetchChat() {
+        VirtualDisplay other = otherStage;
+        if (other == null) return;
+        for (Task t : tasks()) if (t.display == other.getDisplay().getDisplayId() && ChatBridge.PACKAGE.equals(t.pkg())) move(t.id, stageId());
+    }
+
+    private VirtualDisplay chatStage() { return stageIsChat ? stage : otherStage; }
 
     /** Keeps portrait-only apps upright and puts the keyboard on the stage instead of the front. */
     private void configureStage() {
@@ -408,9 +452,9 @@ public final class RearServer extends IRearServer.Stub {
     }
 
     @Override public synchronized void closeStage() {
-        if (stage == null) return;
-        stage.release();
-        stage = null;
+        if (stage != null) stage.release();
+        if (otherStage != null) otherStage.release();
+        stage = otherStage = null;
     }
 
     private int stageBefore = -1, frontBefore = -1;
@@ -688,15 +732,20 @@ public final class RearServer extends IRearServer.Stub {
     private ChatBridge chat;
 
     @Override public synchronized void chatOpen(boolean open) {
-        if (open && chat == null) chat = new ChatBridge(() -> stage == null ? -1 : stageId(),
-                (x, from, to) -> run(3000, "input", "-d", String.valueOf(stageId()), "swipe", x + "", from + "", x + "", to + "", "500"), state -> tell(l -> l.onChat(state)));
+        if (open && chat == null) chat = new ChatBridge(this::chatStageId,
+                (x, from, to) -> run(3000, "input", "-d", String.valueOf(chatStageId()), "swipe", x + "", from + "", x + "", to + "", "500"), state -> tell(l -> l.onChat(state)));
         if (chat != null) { if (open) chat.open(); else chat.close(); }
+    }
+
+    private int chatStageId() {
+        VirtualDisplay s = chatStage();
+        return s == null ? -1 : s.getDisplay().getDisplayId();
     }
 
     @Override public void chatAct(String action, String arg) { ChatBridge c = chat; if (c != null) c.act(action, arg); }
 
     @Override public int chatNew() {
-        VirtualDisplay s = stage;
+        VirtualDisplay s = chatStage();
         if (s == null) return ERR_NO_STAGE;
         // CLEAR_TASK is how the app itself starts fresh; the old conversation stays in its history.
         String out = run(4000, "am", "start", "--display", String.valueOf(s.getDisplay().getDisplayId()), "-f", "0x10008000",
@@ -707,8 +756,8 @@ public final class RearServer extends IRearServer.Stub {
     @Override public void stageKeyboard(boolean on) {
         long id = Binder.clearCallingIdentity();
         try {
-            if (stage != null) Class.forName("android.view.IWindowManager").getMethod("setDisplayImePolicy", int.class, int.class)
-                    .invoke(service("window", "android.view.IWindowManager"), stageId(), on ? 0 : 2);
+            if (chatStage() != null) Class.forName("android.view.IWindowManager").getMethod("setDisplayImePolicy", int.class, int.class)
+                    .invoke(service("window", "android.view.IWindowManager"), chatStageId(), on ? 0 : 2);
         } catch (Exception e) { Log.w(TAG, "stage keyboard", cause(e)); }
         finally { Binder.restoreCallingIdentity(id); }
     }

@@ -44,7 +44,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,17 +74,11 @@ fun ChatScreen(c: RearController, app: @Composable (Modifier, Int, Int, Int) -> 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.offset(y = if (whole) 0.dp else TOP.dp).size(Panel.SAFE_WIDTH.dp, if (whole) Panel.HEIGHT.dp else READ.dp).clipToBounds(), Alignment.TopStart) {
             app(
-                Modifier.requiredSize(Panel.SAFE_WIDTH.dp, APP_HEIGHT.dp).align(Alignment.TopStart).graphicsLayer {
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    // requiredSize centres an oversized child; undo that, then crop or shrink.
-                    val centred = (APP_HEIGHT - if (whole) Panel.HEIGHT else READ) / 2f * density
-                    if (whole) {
-                        val s = Panel.HEIGHT / APP_HEIGHT.toFloat()
-                        scaleX = s; scaleY = s
-                        translationX = (1 - s) * size.width / 2
-                        translationY = centred
-                    } else translationY = centred - APP_TOP * density
-                },
+                // Shrunk by its size and not by a layer: touches would not be scaled back up to match a layer.
+                if (whole) Modifier.size((Panel.SAFE_WIDTH * Panel.HEIGHT / APP_HEIGHT.toFloat()).dp, Panel.HEIGHT.dp).align(Alignment.TopCenter)
+                // requiredSize centres an oversized child; undo that, then crop.
+                else Modifier.requiredSize(Panel.SAFE_WIDTH.dp, APP_HEIGHT.dp).align(Alignment.TopStart)
+                    .graphicsLayer { translationY = ((APP_HEIGHT - READ) / 2f - APP_TOP) * density },
                 (Panel.SAFE_WIDTH * u).roundToInt(), (APP_HEIGHT * u).roundToInt(), DPI,
             )
         }
@@ -107,10 +100,11 @@ private const val TOP = 84
 private const val BOTTOM = 126
 /** Nothing floats over the conversation; it runs down to the bar at the foot of the screen. */
 private const val READ = Panel.HEIGHT - TOP - 34
-/** ChatGPT's own header and its text box with tabs, in pixels at [DPI], which are what gets cropped. */
+/** ChatGPT's own header and its text box with tabs, in rear pixels at [DPI], which are what gets cropped. */
 private const val APP_TOP = 134
 private const val APP_BOTTOM = 252
 private const val APP_HEIGHT = APP_TOP + READ + APP_BOTTOM
+/** How big ChatGPT looks here. What it really runs at is the front's density; see [StageHost]. */
 private const val DPI = 340
 /** The same black as the camera side, so the whole rear reads as one screen. */
 private val Panel0 = Color.Black

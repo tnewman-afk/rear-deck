@@ -199,6 +199,12 @@ final class ChatBridge {
             // Afterwards the state is always sent again, changed or not.
             case "refresh": SystemClock.sleep(500); break;
             case "clear": write(""); break;
+            // Puts away a keyboard that is already up.
+            case "leaveText": {
+                AccessibilityNodeInfo input = read().input();
+                if (input != null) input.performAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS);
+                break;
+            }
             case "type": write(arg); break;
             case "readModel": withModelButton(() -> true); break;
             case "models": withModelButton(this::listModels); break;
