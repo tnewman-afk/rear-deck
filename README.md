@@ -4,7 +4,7 @@
 
 <br>
 
-[![Version 1.4](https://img.shields.io/badge/version-1.4-3482FF?style=flat-square&labelColor=141A2E)](dist)
+[![Version 1.4.1](https://img.shields.io/badge/version-1.4.1-3482FF?style=flat-square&labelColor=141A2E)](dist)
 ![Made for the Xiaomi 17 and 18 Pro](https://img.shields.io/badge/made%20for-Xiaomi%2017%20%26%2018%20Pro-FF9E7A?style=flat-square&labelColor=141A2E)
 ![Tested on the 17 Pro Max](https://img.shields.io/badge/tested%20on-17%20Pro%20Max-35D07F?style=flat-square&labelColor=141A2E)
 ![No root](https://img.shields.io/badge/root-not%20needed-7A5CFF?style=flat-square&labelColor=141A2E)
