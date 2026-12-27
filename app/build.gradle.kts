@@ -11,8 +11,8 @@ android {
         applicationId = "app.reardeck"
         minSdk = 35
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.4.1"
     }
     buildFeatures { compose = true; aidl = true; buildConfig = true }
     compileOptions {

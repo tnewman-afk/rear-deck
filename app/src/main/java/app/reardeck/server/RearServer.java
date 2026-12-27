@@ -69,8 +69,9 @@ public final class RearServer extends IRearServer.Stub {
     public static final int ERR_FAILED = 4;
 
     // DisplayManager.VIRTUAL_DISPLAY_FLAG_*; the last four are hidden from the public SDK.
+    // Never FLAG_PRESENTATION: HyperOS leaves the rear display out of the presentation displays, and its
+    // camera only falls back to it if there are none. With one, its rear preview goes there, unseen.
     private static final int FLAG_PUBLIC = 1;
-    private static final int FLAG_PRESENTATION = 1 << 1;
     private static final int FLAG_OWN_CONTENT_ONLY = 1 << 3;
     private static final int FLAG_SUPPORTS_TOUCH = 1 << 6;
     private static final int FLAG_TRUSTED = 1 << 10;
@@ -389,7 +390,7 @@ public final class RearServer extends IRearServer.Stub {
             }
             java.lang.reflect.Constructor<DisplayManager> make = DisplayManager.class.getDeclaredConstructor(Context.class);
             make.setAccessible(true);
-            int flags = FLAG_PUBLIC | FLAG_PRESENTATION | FLAG_OWN_CONTENT_ONLY | FLAG_SUPPORTS_TOUCH
+            int flags = FLAG_PUBLIC | FLAG_OWN_CONTENT_ONLY | FLAG_SUPPORTS_TOUCH
                     | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | (keepWhenLocked ? FLAG_ALWAYS_UNLOCKED : 0);
             stage = make.newInstance(shell).createVirtualDisplay(chat ? "Rear Deck ChatGPT" : "Rear Deck", width, height, dpi, surface, flags);
             stageKeepsWhenLocked = keepWhenLocked;
