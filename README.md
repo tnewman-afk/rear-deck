@@ -25,9 +25,6 @@ finger, and both are drawn to look like they came with HyperOS.
 - **Your real apps, open on the back.** They run beside the cameras, and their colours carry on behind the lenses.
 - **No root and no unlocked bootloader.** [Shizuku](https://shizuku.rikka.app/) gives it the few extra rights it uses.
 
-> **中文：** 为小米 17 / 18 Pro 系列背屏打造的应用抽屉和通知列表。从底部上滑打开应用，从右侧边缘左滑查看通知。
-> 小米原有的背屏功能全部保留。无需 Root，无需解锁 Bootloader，配合 Shizuku 使用。目前仅在 17 Pro Max 上测试过。
-
 ## Swipe up: your apps
 
 <p align="center"><img src="docs/images/drawer.svg" width="88%" alt="The app drawer on the rear screen: most-used apps on top, every app from A to Z below, and a letter index beside the cameras"></p>
